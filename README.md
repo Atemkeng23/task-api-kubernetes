@@ -21,7 +21,7 @@ No application code lives here. The cluster pulls the image `ghcr.io/atemkeng23/
 | Liveness and readiness probes | Done |
 | Hardened security context | Done |
 | Helm chart | Done |
-| Pinned image tag instead of `latest` | Done in the Helm chart |
+| Pinned image tag instead of `latest` | Done |
 | CPU-based autoscaling (HPA) with metrics-server | Done |
 | ConfigMap, Ingress | Planned |
 

@@ -22,7 +22,7 @@ spec:
 
       containers:
         - name: api
-          image: ghcr.io/atemkeng23/task-api:latest
+          image: ghcr.io/atemkeng23/task-api:b797a29
           ports:
             - containerPort: 8000
 
