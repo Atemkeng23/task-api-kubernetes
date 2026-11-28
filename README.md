@@ -28,7 +28,6 @@ Everything runs locally and for free on kind, so I can break things and watch ho
 | Helm chart with a pinned image tag | Done |
 | Horizontal Pod Autoscaler | Done |
 | CI: lint, install and smoke test on a kind cluster | Done |
-| Dependabot | To do |
 | Deployment to a managed cloud cluster | Planned (later project) |
 
 ## Prerequisites
