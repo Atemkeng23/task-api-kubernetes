@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show tool versions
+        run: |
+          kind version
+          kubectl version --client
+          helm version
+
+      - name: Lint the chart
+        run: helm lint charts/task-api
+
+      - name: Render the chart
+        run: helm template task-api charts/task-api > /dev/null
+
+      - name: Create a kind cluster
+        run: kind create cluster --name ci --wait 120s
+
+      - name: Install the chart
+        run: |
+          helm upgrade --install task-api charts/task-api \
+            -n task-api --create-namespace \
+            --set autoscaling.enabled=false \
+            --set replicaCount=2 \
+            --wait --timeout 3m
+
+      - name: Check the rollout
+        run: kubectl rollout status deployment/task-api -n task-api --timeout=120s
+
+      - name: Smoke test through the Service
+        run: |
+          kubectl port-forward -n task-api svc/task-api 8080:80 &
+          sleep 5
+          curl -fs http://127.0.0.1:8080/health
+
+      - name: Dump cluster state on failure
+        if: failure()
+        run: |
+          kubectl get all -n task-api
+          kubectl describe pods -n task-api
+          kubectl logs -n task-api deploy/task-api --tail=50
