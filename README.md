@@ -20,13 +20,16 @@ No application code lives here. The cluster pulls the image `ghcr.io/atemkeng23/
 | Resource requests and limits | Done |
 | Liveness and readiness probes | Done |
 | Hardened security context | Done |
-| Pinned image tag instead of `latest` | To do |
-| ConfigMap, Ingress, autoscaling | Planned |
+| Helm chart | Done |
+| Pinned image tag instead of `latest` | Done in the Helm chart |
+| CPU-based autoscaling (HPA) with metrics-server | Done |
+| ConfigMap, Ingress | Planned |
 
 ## Prerequisites
 
 - Docker Desktop
 - [kind](https://kind.sigs.k8s.io/) and `kubectl`
+- [Helm](https://helm.sh/) for the chart and metrics-server
 
 ## Quick start
 
@@ -52,6 +55,40 @@ curl.exe http://localhost:8080/health
 The answer should be `{"status":"ok"}`, and the Swagger UI is at `http://localhost:8080/docs`.
 
 To remove everything, run `kubectl delete -f k8s/`, or `kind delete cluster --name devops` to drop the whole cluster.
+
+## Install with Helm
+
+The chart in `charts/task-api` deploys the same workload, with the values in one place and an autoscaler on top.
+
+Autoscaling needs metrics-server. Install it once per cluster, at a fixed chart version rather than whatever is latest:
+
+```powershell
+helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/
+helm repo update
+helm install metrics-server metrics-server/metrics-server -n kube-system --version 3.14.0 --set "args[0]=--kubelet-insecure-tls"
+kubectl top nodes
+```
+
+kind's kubelets use self-signed certificates, so `--kubelet-insecure-tls` is needed on a local cluster. Never use it in production.
+
+Then install the chart. Use either the chart or `k8s/`, not both: they create resources with the same names.
+
+```powershell
+helm install task-api charts/task-api -n task-api --create-namespace
+kubectl get pods,hpa -n task-api
+```
+
+After a change to the chart, run `helm upgrade task-api charts/task-api -n task-api`. To remove it, run `helm uninstall task-api -n task-api`.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `image.tag` | `b797a29` | Image built from a known commit of project 2, not `latest` |
+| `replicaCount` | `2` | Used only when autoscaling is off |
+| `autoscaling.enabled` | `true` | Creates a HorizontalPodAutoscaler |
+| `autoscaling.minReplicas` / `maxReplicas` | `2` / `5` | Range the autoscaler works in |
+| `autoscaling.targetCPUUtilizationPercentage` | `50` | Average CPU, as a share of the 100m request |
+
+When autoscaling is on, the Deployment has no `replicas` field. Otherwise every `helm upgrade` would reset the pod count to 2 and undo the autoscaler's work.
 
 ## Manifests
 
@@ -102,6 +139,14 @@ kubectl exec -n task-api deploy/task-api -- sh -c "touch /app/test"
 
 ```text
 .
+├── charts/
+│   └── task-api/
+│       ├── templates/
+│       │   ├── deployment.yaml
+│       │   ├── hpa.yaml
+│       │   └── service.yaml
+│       ├── Chart.yaml
+│       └── values.yaml
 ├── k8s/
 │   ├── 00-namespace.yaml
 │   ├── deployment.yaml
@@ -118,3 +163,6 @@ kubectl exec -n task-api deploy/task-api -- sh -c "touch /app/test"
 - The difference between a readiness probe and a liveness probe.
 - How to lock a container down with a security context, and how to check that it works.
 - Why YAML indentation matters: one wrong level silently moved the probes and resources out of the container.
+- How a Helm chart turns fixed manifests into templates driven by `values.yaml`, and why templates must live in `templates/`.
+- How a HorizontalPodAutoscaler relies on metrics-server and on the pods' CPU requests.
+- Why I pin versions, both the image tag and the metrics-server chart, instead of trusting `latest`.
